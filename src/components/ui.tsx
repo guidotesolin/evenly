@@ -157,7 +157,7 @@ type RowProps = {
   detail?: string;
   /** Emoji or initial shown in a circle; omitted rows have no circle. */
   icon?: string;
-  /** Small chip after the title (`Fijo`). */
+  /** Small chip before `right`, centred with it (`Fijo`). */
   badge?: string;
   right?: ReactNode;
   onPress?: () => void;
@@ -202,27 +202,25 @@ export function Row({ title, detail, icon, badge, right, onPress }: RowProps) {
         </View>
       )}
       <View style={{ flex: 1, gap: 2 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Text style={[type.body, { color: c.text, flexShrink: 1 }]}>{title}</Text>
-          {badge ? (
-            <Text
-              style={[
-                type.caption,
-                {
-                  paddingHorizontal: space.sm,
-                  borderRadius: radius.pill,
-                  overflow: 'hidden',
-                  backgroundColor: c.surface2,
-                  color: c.muted,
-                },
-              ]}
-            >
-              {badge}
-            </Text>
-          ) : null}
-        </View>
+        <Text style={[type.body, { color: c.text }]}>{title}</Text>
         {detail ? <Text style={[type.caption, { color: c.muted }]}>{detail}</Text> : null}
       </View>
+      {badge ? (
+        <Text
+          style={[
+            type.caption,
+            {
+              paddingHorizontal: space.sm,
+              borderRadius: radius.pill,
+              overflow: 'hidden',
+              backgroundColor: c.surface2,
+              color: c.muted,
+            },
+          ]}
+        >
+          {badge}
+        </Text>
+      ) : null}
       {right}
     </Pressable>
   );
