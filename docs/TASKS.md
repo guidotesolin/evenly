@@ -12,8 +12,8 @@
 - Claude does not commit. It proposes the commit message and the ticket description; the
   maintainer reviews and runs it.
 - Code is written with ponytail and must pass anti-slop.
-- Each feature closes a product version, tagged by the maintainer: T10 is `v1.1.0` (ARCHITECTURE.md
-  § Distribution).
+- Each feature closes a product version, tagged by the maintainer: T10 is `v1.1.0`, T11 is
+  `v1.2.0` (ARCHITECTURE.md § Distribution).
 
 ## Board
 
@@ -30,6 +30,7 @@
 | T8  | `t7-excel-import`   | T6         |
 | T9  | `t7-excel-import`   | T6         |
 | T10 | `t10-income`        | T8         |
+| T11 | `t11-savings`       | T10        |
 
 T1 and T3 can run in parallel; so can T4, T5 and T7.
 
@@ -579,6 +580,46 @@ fixed:smoke`, `npm run lint`, `npm run format:check`, `npm run typecheck`: pass.
   `npx expo export --platform android` bundles.
 - On the Redmi (Evenly Dev, rebuilt with the new native modules): the maintainer confirmed the
   acceptance on 2026-11-10, importing the real sheet as `ingresos.txt` (20 incomes).
+
+### T11 — Savings (v1.2.0)
+
+A fourth tab, **Ahorros**, replacing CoinMarketCap's portfolio tracker (7 portfolios summed into
+one total, balances only) and adding what it can't hold: pesos and cash dollars. Decided with the
+maintainer (2026-11-30):
+
+- **Local only**, like Ingresos: `expo-secure-store`, never Supabase. Each phone holds its owner's
+  savings; there is no couple total.
+- **Wallets** (`carteras`: Nexo, Binance, Colchón…), each with **balances**: an asset and an
+  amount, edited in place. Accumulation only: no transactions, cost basis or profit/loss.
+- An asset is `ARS`, `USD` or a crypto coin. Crypto amounts keep decimals (`0,01657 BTC`).
+- **Prices**: CoinGecko's public API, no key (`/simple/price` in USD; `/search` to pick a coin),
+  fetched when the tab gets focus. The last prices are stored with their time; offline, or on a
+  failed fetch, the tab shows them and says how old they are. Pesos convert with the current
+  month's reference rate from Fijos; without one they show apart (`sin convertir`), as in Ingresos.
+- **Overview**: the total of all wallets, one row per wallet with its total and share, and the
+  split by asset. Tapping a wallet opens its balances.
+- **`ARS | USD` switch** as in Fijos and Ingresos: total, wallets and chart show in the chosen
+  currency. It is always there: the menu's **Mostrar dólares** doesn't apply to Ahorros, where
+  dollars and crypto are the point.
+- **Daily chart**: the total is stored once per day the tab opens with fresh prices (the day's
+  last value wins) and drawn as one column per day with plain `View`s, like Evolución's bars,
+  scaled from the lowest day rather than from zero (the total moves well under 1% a day). A day
+  the tab wasn't opened leaves a gap. No chart library, so T11 has no native change and ships
+  over the air (`app.json` `version` stays 1.1.0). Rejected: a curve, which needs
+  `react-native-svg` and a new APK.
+- **Exportar / Importar** as in Ingresos (`ahorros.txt`), wallets and daily totals included.
+- Glossary: `Ahorros` → `savings`, `cartera` → `wallet`, `saldo` → `balance`.
+
+_Output_: `src/app/(tabs)/savings.tsx`, `src/app/wallet.tsx`, `src/lib/savings.ts` (+
+`tools/savings-smoke.ts`, `npm run savings:smoke`), the tab in `src/app/(tabs)/_layout.tsx`,
+ARCHITECTURE.md § Savings, § Screens and § UI copy
+_Acceptance_: wallets with pesos, dollars and crypto survive an app restart; the total equals the
+sum of the wallets at the fetched prices and the month's rate; in airplane mode the tab shows the
+last prices and their age instead of failing; without a rate pesos show apart, not as zero;
+opening the tab on two days leaves two columns, twice on one day leaves one; Exportar → Importar
+round-trips; nothing is written to Supabase; `savings:smoke`, lint, format check and typecheck
+pass
+_Commit_: `feat(savings): add local savings tab`
 
 ---
 
