@@ -1,10 +1,12 @@
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { router, Stack } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
+  Image,
   KeyboardAvoidingView,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -16,6 +18,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
 import { monthLabel } from '@/lib/fixed';
+import { setHideAmounts, useHideAmounts } from '@/lib/hide-amounts';
 import { formatArs, formatUsd } from '@/lib/money';
 import { dayKey, dayLabel, parseDay } from '@/lib/shared';
 import { radius, space, touch, type, useColors } from '@/theme';
@@ -119,6 +122,18 @@ export function Button({ title, onPress, variant = 'primary', disabled = false }
   );
 }
 
+/**
+ * Style of the emoji `Input` (Conceptos, carteras). A 22 pt emoji overflows the body line height
+ * and Android grows the field past its neighbours: pin it to the inputs' height.
+ */
+export const emojiField = {
+  height: touch,
+  paddingHorizontal: 0,
+  paddingVertical: 0,
+  textAlign: 'center',
+  fontSize: 22,
+} as const;
+
 type InputProps = TextInputProps & { label: string };
 
 /** Labelled text field; the label is also the accessibility label. */
@@ -157,14 +172,18 @@ type RowProps = {
   detail?: string;
   /** Emoji or initial shown in a circle; omitted rows have no circle. */
   icon?: string;
+  /** A picture for the circle (a coin's logo); `icon` shows instead until it loads, or if it can't. */
+  image?: string;
   /** Small chip before `right`, centred with it (`Fijo`). */
   badge?: string;
   right?: ReactNode;
   onPress?: () => void;
 };
 
-export function Row({ title, detail, icon, badge, right, onPress }: RowProps) {
+export function Row({ title, detail, icon, image, badge, right, onPress }: RowProps) {
   const c = useColors();
+  // The picture that failed to load, so a broken address shows the icon instead of an empty round.
+  const [failedImage, setFailedImage] = useState<string | null>(null);
 
   return (
     <Pressable
@@ -196,9 +215,18 @@ export function Row({ title, detail, icon, badge, right, onPress }: RowProps) {
             justifyContent: 'center',
           }}
         >
-          <Text style={{ fontSize: 20, lineHeight: 24, fontWeight: '500', color: c.muted }}>
-            {icon}
-          </Text>
+          {image && image !== failedImage ? (
+            <Image
+              source={{ uri: image }}
+              onError={() => setFailedImage(image)}
+              accessibilityIgnoresInvertColors
+              style={{ width: 40, height: 40, borderRadius: radius.pill }}
+            />
+          ) : (
+            <Text style={{ fontSize: 20, lineHeight: 24, fontWeight: '500', color: c.muted }}>
+              {icon}
+            </Text>
+          )}
         </View>
       )}
       <View style={{ flex: 1, gap: 2 }}>
@@ -397,8 +425,70 @@ export function InviteCode({ code, children }: { code: string; children?: ReactN
   );
 }
 
-/** Header of a screen pushed over the tabs (Conceptos, Grupo familiar, Evolución). */
-export function SubScreenHeader({ title }: { title: string }) {
+/**
+ * An eye, open or crossed out, drawn with plain views: a pill with a pupil, and a slash when shut.
+ * No icon library for one icon.
+ */
+function EyeIcon({ open, color }: { open: boolean; color: string }) {
+  return (
+    <View
+      importantForAccessibility="no-hide-descendants"
+      style={{ width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <View
+        style={{
+          width: 26,
+          height: 16,
+          borderRadius: 8,
+          borderWidth: 2,
+          borderColor: color,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }} />
+      </View>
+      {open ? null : (
+        <View
+          style={{
+            position: 'absolute',
+            width: 30,
+            height: 2,
+            backgroundColor: color,
+            transform: [{ rotate: '-45deg' }],
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
+/** The eye in a header: hides or shows every amount in Ahorros (`src/lib/hide-amounts.ts`). */
+export function AmountsToggle() {
+  const c = useColors();
+  const hidden = useHideAmounts();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={hidden ? 'Mostrar montos' : 'Ocultar montos'}
+      onPress={() => setHideAmounts(!hidden)}
+      android_ripple={{ color: c.line, borderless: true }}
+      style={{ width: touch, height: touch, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <EyeIcon open={!hidden} color={c.text} />
+    </Pressable>
+  );
+}
+
+type SubScreenHeaderProps = {
+  title: string;
+  /** What goes at the right of the header (Cartera's eye). */
+  right?: ReactNode;
+};
+
+/** Header of a screen pushed over the tabs (Conceptos, Grupo familiar, Evolución, Cartera). */
+export function SubScreenHeader({ title, right }: SubScreenHeaderProps) {
   const c = useColors();
 
   return (
@@ -409,6 +499,7 @@ export function SubScreenHeader({ title }: { title: string }) {
         headerShadowVisible: false,
         headerStyle: { backgroundColor: c.bg },
         headerTitleStyle: type.title,
+        headerRight: right ? () => right : undefined,
         // The native back button can't take a label; this one says "Volver".
         headerLeft: () => (
           <IconButton
@@ -432,7 +523,10 @@ type SheetProps = {
   children: ReactNode;
 };
 
-/** Bottom sheet over a scrim; tapping the scrim or Android's back closes it. */
+/**
+ * Bottom sheet over a scrim; tapping the scrim or Android's back closes it. It scrolls when it is
+ * taller than the room above the keyboard.
+ */
 export function Sheet({ visible, onClose, title, subtitle, children }: SheetProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -455,6 +549,9 @@ export function Sheet({ visible, onClose, title, subtitle, children }: SheetProp
         <View
           accessibilityViewIsModal
           style={{
+            // Shrinks to the room left above the keyboard, so the content scrolls instead of
+            // pushing the title off the top.
+            flexShrink: 1,
             gap: space.lg,
             paddingTop: space.md,
             paddingHorizontal: space.lg,
@@ -481,14 +578,69 @@ export function Sheet({ visible, onClose, title, subtitle, children }: SheetProp
               <Text style={[type.label, { color: c.muted, fontWeight: '400' }]}>{subtitle}</Text>
             ) : null}
           </View>
-          {children}
+          <ScrollView
+            // Taps on buttons still land while the keyboard is up.
+            keyboardShouldPersistTaps="handled"
+            style={{ flexGrow: 0 }}
+            contentContainerStyle={{ gap: space.lg }}
+          >
+            {children}
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
-/** `ARS | USD` display switch in the rate card (Fijos, Ingresos). */
+type SegmentedProps<T extends string> = {
+  options: { value: T; label: string }[];
+  value: T;
+  onChange: (value: T) => void;
+};
+
+/** One choice out of a few, side by side (the menu's Tema, a balance's kind of asset). */
+export function Segmented<T extends string>({ options, value, onChange }: SegmentedProps<T>) {
+  const c = useColors();
+
+  return (
+    <View
+      accessibilityRole="radiogroup"
+      style={{
+        flexDirection: 'row',
+        padding: space.xs,
+        borderRadius: radius.pill,
+        backgroundColor: c.surface2,
+      }}
+    >
+      {options.map((option) => {
+        const selected = option.value === value;
+
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="radio"
+            accessibilityState={{ selected }}
+            onPress={() => onChange(option.value)}
+            style={{
+              flex: 1,
+              minHeight: touch - space.sm,
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: radius.pill,
+              backgroundColor: selected ? c.accent : 'transparent',
+            }}
+          >
+            <Text style={[type.label, { color: selected ? c.onAccent : c.text }]}>
+              {option.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** `ARS | USD` display switch in the rate card (Fijos, Ingresos, Ahorros). */
 export function CurrencySwitch({
   usd,
   disabled,

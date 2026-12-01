@@ -581,7 +581,7 @@ fixed:smoke`, `npm run lint`, `npm run format:check`, `npm run typecheck`: pass.
 - On the Redmi (Evenly Dev, rebuilt with the new native modules): the maintainer confirmed the
   acceptance on 2026-11-10, importing the real sheet as `ingresos.txt` (20 incomes).
 
-### T11 — Savings (v1.2.0)
+### T11 — Savings (v1.2.0) ✅ done
 
 A fourth tab, **Ahorros**, replacing CoinMarketCap's portfolio tracker (7 portfolios summed into
 one total, balances only) and adding what it can't hold: pesos and cash dollars. Decided with the
@@ -593,8 +593,9 @@ maintainer (2026-11-30):
   amount, edited in place. Accumulation only: no transactions, cost basis or profit/loss.
 - An asset is `ARS`, `USD` or a crypto coin. Crypto amounts keep decimals (`0,01657 BTC`).
 - **Prices**: CoinGecko's public API, no key (`/simple/price` in USD; `/search` to pick a coin),
-  fetched when the tab gets focus. The last prices are stored with their time; offline, or on a
-  failed fetch, the tab shows them and says how old they are. Pesos convert with the current
+  fetched when the tab gets focus and when the app comes back from the background. The last
+  prices are stored with their time; offline, or on a failed fetch, the tab shows them and says
+  how old they are. Pesos convert with the current
   month's reference rate from Fijos; without one they show apart (`sin convertir`), as in Ingresos.
 - **Overview**: the total of all wallets, one row per wallet with its total and share, and the
   split by asset. Tapping a wallet opens its balances.
@@ -620,6 +621,99 @@ opening the tab on two days leaves two columns, twice on one day leaves one; Exp
 round-trips; nothing is written to Supabase; `savings:smoke`, lint, format check and typecheck
 pass
 _Commit_: `feat(savings): add local savings tab`
+
+#### Where it departed from the plan
+
+- `src/lib/savings-store.ts` was added: the storage and the CoinGecko requests are shared by the
+  tab and the wallet screen, so they couldn't live inside one screen as Ingresos' do.
+- Wallets are identified by their name (unique ignoring case, whitespace collapsed) and hold one
+  balance per asset, so nothing has an id. The route carries the wallet's position, not its name:
+  expo-router 58 decodes a param twice, so `50%50` arrived as `50P` and the wallet was
+  unreachable.
+- The total is a card at the top, not a footer (`TotalFooter` says `Total del mes`), and the
+  switch starts on `USD`.
+- The amount field takes no thousands dots (`1.500` can't be told from one and a half); the
+  amount as understood shows under it. Amounts are above zero and at most `1e15`.
+- Ahorros doesn't wait for the month's rate: wallets show at once and the pesos say
+  `sin convertir` until it arrives (Ingresos holds everything back until it settles, which
+  offline took 7 seconds or more).
+- Prices are fetched at most once a minute for the same coins, answered or not, and again when
+  the app comes back from the background (a resume fires no focus event). A refused request
+  reads like an offline one, so the line says the prices couldn't be updated and from when they
+  are.
+- The day's total is stored only when nothing was left out (pesos without a rate, a coin without
+  a price): a partial total would read as a drop. It is filed under the clock at the moment of
+  writing, and zero is a real total.
+- The wallet screen shows what a coin is worth from the stored prices; only the tab fetches.
+- Added: editing a wallet's name and its optional emoji (shown in the list's circle, with the
+  initial as fallback, and next to the title; it goes through Exportar / Importar as a fifth
+  `Emoji` column, and a file without it still imports). A wallet type with subtotals (crypto,
+  bank, cash) was left out for now.
+- Added: renaming a wallet, `Segmented` in `ui.tsx` (the menu's Tema choice, now shared with the
+  balance sheet's `Pesos | Dólares | Cripto`), and `Sheet` scrolling when it is taller than the
+  room above the keyboard (the coin search didn't fit with it open).
+- With Mostrar dólares off, the hint under a missing rate says to turn it on: Fijos only shows
+  its rate card with it on.
+- `package-lock.json` now says `1.2.0` like `package.json` (the maintainer's bump).
+- Added after trying it on the phone: an eye in the header of Ahorros and of each wallet that
+  hides every amount (`••••`); per phone and kept across restarts. It doesn't touch the other
+  tabs (Fijos, Compartidos and Ingresos still show everything).
+- Added after trying it on the phone: coins show their logo (the eight quick picks carry theirs,
+  a search result brings its own, any other held coin is asked for once and kept), pesos and
+  dollars a 🇦🇷 and a 💵, and the placeholders lost their `Ej.:` in Ahorros (Fijos, Ingresos and
+  Compartidos still have it).
+- Added after trying it on the phone: when choosing a coin, the seven held in CoinMarketCap
+  (`USDT`, `USDC`, `BTC`, `ETH`, `BNB`, `NEXO`, `ADA`) and `XAUT` are offered as buttons, narrowed as you
+  type; `Buscar` still finds any other (`SUGGESTED_COINS` and `suggestCoins` in `savings.ts`).
+- With four tabs `Compartidos` was cut off: the tab labels are 12 sp (`type.caption`), and the
+  label is centred in the tap area (the navigator pins it to the top of the tab, so the ripple
+  showed it off-centre).
+
+#### Review fixes
+
+A max-effort review (six independent angles, each finding verified, then a sweep) found 26
+defects; all were fixed:
+
+- The day was cached per mount by React Compiler and never advanced; it is now read on focus, on
+  return from the background and, for the stored total, at the moment of writing.
+- A coin called `constructor` made the total `NaN`, which was stored as `null` and locked the
+  savings for good (an overflow did the same). Prices are looked up by own key, nothing
+  non-finite is valued, every write is checked with `isSavings`, and `Importar` can replace
+  unreadable data.
+- Prices, the day and the rate refresh on return from the background; the 10-second timeout
+  covers the answer's body; the once-a-minute limit counts refused requests; `offline` is cleared
+  when the prices are fresh; a partial answer keeps the other coins' last price.
+- Wallet rows and the split by asset no longer read `US$ 0` / `0 %` for what can't be valued;
+  small shares read `< 1 %`, small dollar values show cents, and small amounts show every digit.
+- Importar refuses an empty file, says what it would erase, is strict about numbers and days,
+  runs in linear time, and singular counts read `1 cartera`. Exportar works with only daily
+  totals. A wallet called `Cartera` or `Día` no longer reads as a header, and names that differ
+  only in whitespace no longer collapse into one on re-import.
+- One write queue for every screen; a stale search answer can't land in a reopened sheet; the
+  wallet screen no longer flashes on rename; editing a balance keeps its place; a wallet that no
+  longer exists says so; the stale-prices time is 24-hour; failures from the coin search are in
+  Spanish.
+
+#### What ran
+
+- `npm run savings:smoke` (made-up amounts: totals with and without a rate, an unpriced coin, an
+  asset named like an `Object` member, an overflow, the sum of the wallets, the split by asset,
+  two days and twice on one day, zero totals, chart gaps and scale, amounts as typed and back
+  into the field down to `1e-25`, export round-trip with an empty wallet, tiny amounts, CRLF and
+  wallets named like the headers, files with nothing in them, bad numbers and dates naming the
+  line, stored-value and CoinGecko-answer checks), `npm run income:smoke`,
+  `npm run fixed:smoke`, `npm run shared:smoke`, `npm run lint`, `npm run format:check`,
+  `npm run typecheck`: pass. `npx expo export --platform android` bundles, and the React
+  Compiler compiles the new screens, the hook and `ui.tsx` without bailing out.
+- CoinGecko without a key answered `/simple/price` and `/search` on 2026-11-30 (curl).
+- On the Redmi (Evenly Dev): the maintainer tried the tab as the changes landed, from the first
+  build to the last (2026-11-30 and 2026-12-01), and on 2026-12-01 found it in order. What it
+  caught is under "Added after trying it on the phone": the cut-off `Compartidos` and its
+  off-centre ripple, the coin quick picks, the logos, the `Ej.:` placeholders, the emoji and the
+  eye. The checks by item (airplane mode, two days, Exportar → Importar) were not reported one by
+  one.
+- Not reported either way: `Sheet` scrolling in the menu, rate and concept sheets, and returning
+  to Ahorros from the background; nothing was reported wrong.
 
 ---
 
