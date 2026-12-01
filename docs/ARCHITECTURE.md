@@ -17,13 +17,15 @@ Two people live together and share household costs. Today that takes two tools:
    at the end of each month; **big ones (rent) are settled right away**.
 
 Goal of v1: one Android app for both of them that replaces the spreadsheet and Tricount, starting
-November 2026. Two screens in v1, a third (Ingresos) in v1.1:
+November 2026. Two screens in v1, a third (Ingresos) in v1.1, a fourth (Ahorros) in v1.2:
 
 - **Fixed** (`Fijos`): private per person. Each user has their own list of fixed concepts and
   enters each month's amount, plus their own reference dollar.
 - **Shared** (`Compartidos`): shared by the household. A Tricount-style list of expenses and
   reimbursements with a running balance and a "settle" action.
 - **Income** (`Ingresos`, v1.1): each person's monthly income, kept only on their phone.
+- **Savings** (`Ahorros`, v1.2): each person's wallets (pesos, dollars, crypto) added into one
+  total, kept only on their phone. It replaces CoinMarketCap's portfolio tracker.
 
 Secondary goal: the repo is **public on GitHub** as a mobile portfolio piece for the author's CV. That
 is why the stack is React Native rather than a PWA.
@@ -45,7 +47,8 @@ is why the stack is React Native rather than a PWA.
 | **Product UI**                                                                               | **Spanish only** | Only two users, both Argentinian. Strings are written inline in Spanish, no i18n library |
 
 Product names map to code names: `Fijos` → `fixed`, `Compartidos` → `shared`, `Ingresos` →
-`income`, `Saldar` → `settle`, `Reembolso` → `reimbursement`, `grupo familiar` → `household`, `dólar de referencia` →
+`income`, `Ahorros` → `savings`, `cartera` → `wallet`, `saldo` → `balance`, `Saldar` → `settle`,
+`Reembolso` → `reimbursement`, `grupo familiar` → `household`, `dólar de referencia` →
 `reference rate`.
 
 ## Stack
@@ -67,21 +70,24 @@ Product names map to code names: `Fijos` → `fixed`, `Compartidos` → `shared`
 Anti-slop adjustment: `no-runtime-typeof` runs with `allowInTypeGuards`. External data is parsed
 at two boundaries: the spreadsheet import (T7, a Node script) with Zod, and Ingresos' Importar
 file (`parseIncomeSheet`, in the app, hand-written since Zod is only a dev dependency) plus the
-stored incomes (`isIncome`). The app talks to Supabase through generated types.
+stored incomes (`isIncome`). Ahorros adds its own, all type guards in `src/lib/savings.ts`: the
+stored savings (`isSavings`), Importar's file (`parseSavingsFile`) and CoinGecko's answers
+(`pricesFrom`, `coinsFrom`). The app talks to Supabase through generated types.
 
 ## Cost
 
 Target: **USD 0 per month**. Every piece runs on a free tier. Limits checked against
 supabase.com/pricing and expo.dev/pricing on **2026-11-03** (T0).
 
-| Piece            | Plan     | Limit that matters                                                                                                                                                                                 |
-| ---------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Supabase         | Free     | 500 MB database per project, 50k monthly active users, 2 active free projects. **A free project pauses after 7 days of inactivity**; daily use avoids it, and it can be resumed from the dashboard |
-| EAS Build        | Free     | Up to 15 Android builds (the pricing page states no period), low-priority queue. Unlimited free fallback: `eas build --local`                                                                      |
-| EAS Update       | Free     | 1,000 monthly active users and 100 GiB bandwidth, no paid overage on Free; two users never touch it                                                                                                |
-| Google Sign-In   | Free     | OAuth client in Google Cloud, no billing account needed                                                                                                                                            |
-| GitHub + Actions | Free     | Public repository                                                                                                                                                                                  |
-| Play Store       | Not used | The APK is installed directly, avoiding the USD 25 developer account                                                                                                                               |
+| Piece            | Plan     | Limit that matters                                                                                                                                                                                        |
+| ---------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Supabase         | Free     | 500 MB database per project, 50k monthly active users, 2 active free projects. **A free project pauses after 7 days of inactivity**; daily use avoids it, and it can be resumed from the dashboard        |
+| EAS Build        | Free     | Up to 15 Android builds (the pricing page states no period), low-priority queue. Unlimited free fallback: `eas build --local`                                                                             |
+| EAS Update       | Free     | 1,000 monthly active users and 100 GiB bandwidth, no paid overage on Free; two users never touch it                                                                                                       |
+| Google Sign-In   | Free     | OAuth client in Google Cloud, no billing account needed                                                                                                                                                   |
+| GitHub + Actions | Free     | Public repository                                                                                                                                                                                         |
+| Play Store       | Not used | The APK is installed directly, avoiding the USD 25 developer account                                                                                                                                      |
+| CoinGecko        | Public   | Coin prices for Ahorros, no key or account. A few requests a minute per IP; the tab asks at most once a minute for the same coins, a refused request included. Answered without a key on 2026-11-30 (T11) |
 
 ## Money
 
@@ -213,6 +219,109 @@ list, so a save can't overwrite it.
   default. Off hides every dollar figure: Fijos' rate card and `≈ US$` line, Evolución's USD,
   Ingresos' rate card and the `En dólares` switch (an income already in dollars keeps it).
 
+### Savings (local only)
+
+Like incomes, savings never reach Supabase. They live in `expo-secure-store` under one key
+(`savings`): `{ wallets: [{ name, emoji?, balances: [{ asset, symbol, amount }] }], days: [{ day, usd }] }`.
+Each phone holds its owner's savings; there is no couple total. `src/lib/savings.ts` holds the
+pure logic (`npm run savings:smoke`); `src/lib/savings-store.ts` the storage and the CoinGecko
+requests, shared by the tab and the wallet screen.
+
+- **Balances, not transactions.** A wallet holds an amount per asset, edited in place: no cost
+  basis or profit/loss. `asset` is `ARS`, `USD` or a CoinGecko coin id (`bitcoin`); amounts keep
+  decimals, above zero and at most a quadrillion (`1e15`), so amount × price always stays finite.
+  A wallet's name is unique ignoring case, with runs of whitespace collapsed (`cleanName`), and a
+  wallet holds one balance per asset, so neither needs an id. The wallet screen's route carries
+  the wallet's position in the list, not its name: expo-router 58 percent-decodes a param twice,
+  which turned `50%50` into `50P` and left that wallet unreachable.
+- **Everything is valued in dollars** (`valueUsd`): dollars as they are, coins at CoinGecko's
+  price, pesos divided by the current month's `reference_rates` row. What can't be valued is
+  shown apart and left out of the total, never counted as zero: pesos without a rate
+  (`sin convertir`), a coin without a price (`Sin precio`), and so does anything that isn't a
+  finite number: prices are looked up by own key (a coin called `constructor` finds none) and an
+  overflow is no value. Wallet rows and the split by asset say what couldn't be valued instead of
+  showing `US$ 0`. Ahorros doesn't wait for the rate: wallets show at once and the pesos stay
+  apart until it arrives (the rate card shows once the request has settled). The `ARS | USD`
+  switch only changes the display (dollars × rate); it is always there, since the menu's
+  **Mostrar dólares** doesn't apply to Ahorros, where dollars and crypto are the point (the hint
+  under a missing rate says to turn it on, because Fijos only shows its rate card with it on).
+- **Prices**: CoinGecko's public API with no key (`/simple/price?vs_currencies=usd`, `/search`
+  to pick a coin), fetched when the tab gets focus and when the app comes back from the
+  background (a resume fires no focus event, so the tab listens to `AppState`). The 10-second
+  timeout covers reading the answer too: Expo's `fetch` resolves when the headers arrive. At most
+  one request a minute for the same list of coins, answered or not (the keyless API allows few
+  requests, and a refused one shouldn't be repeated on every focus). The coin ids (and
+  the requests for the logos of the coins shown, below) are the only thing about the savings that
+  leaves the phone. The last answer is stored with its time
+  (`savingsPrices`); when a fetch fails the tab keeps showing it and says from when it is. An
+  answer that leaves out a coin still held keeps that coin's last price, stamped with the fetch's
+  time (a known ceiling, `ponytail:` in the code). The wallet screen reads the stored prices and
+  never fetches. Failures are shown in Spanish (`No se pudo conectar con CoinGecko.`).
+- **Coin quick picks** (`SUGGESTED_COINS`): choosing `Cripto` in a new balance offers, before any
+  search, the coins held in CoinMarketCap's tracker, which Ahorros replaces (`USDT`, `USDC`,
+  `BTC`, `ETH`, `BNB`, `NEXO`, `ADA`, in that order), and `XAUT` after them, as buttons. What is typed in `Buscar moneda`
+  narrows them by name or symbol (`suggestCoins`); `Buscar` looks any other coin up on CoinGecko.
+  Picking one puts its name in the field, and editing the field starts the choice over. Their ids
+  are CoinGecko's, checked against its API on 2026-11-30; the list is code, so adding a coin is
+  a change to `savings.ts`.
+- **Hide amounts** (the eye): a button in the header of Ahorros, next to the menu, and in the
+  header of the wallet screen, hides every amount in both (`src/lib/hide-amounts.ts`, a store
+  like `show-usd`: per phone, kept across restarts, loaded at startup so hidden amounts don't
+  flash). Amounts become `••••` (`HIDDEN`): the total and its other currency, the pesos left
+  unconverted, the chart's range, every wallet's and every asset's value, and the amounts of the
+  balances. Percentages, the chart's shape, names and the amount sheet's own field stay. The eye
+  is drawn with plain views (open, or crossed out when hidden), so there is no icon library for
+  it. It is not the menu's **Mostrar dólares**, which hides dollars in Fijos, Evolución and
+  Ingresos and doesn't apply here.
+- **Coin logos**: a coin shows its CoinGecko logo in a round, like the emoji of a wallet; the
+  initial shows while it loads, or when it can't (offline the first time, an address that moved).
+  Pesos show 🇦🇷 and dollars 💵. The eight quick picks carry their logo's address in the code
+  (`ponytail:`: if CoinGecko moves them they fall back to the initial), a search result brings its
+  own (`large`), and any other coin held is asked for once with `/coins/markets` (the one call that
+  answers with logos in bulk) and kept (`savingsIcons`, validated on every read). Only addresses
+  on CoinGecko's own image host, over https, are accepted, since they are fetched and stored.
+  Android caches the images itself. `Row` takes `image`, and the picker's buttons draw the logo
+  next to the symbol.
+- **Daily totals**: when the tab has prices fetched on this visit and nothing was left out, it
+  stores the total for the day (`withDay`: one per day, the last value wins). The day is the
+  clock at the moment of writing, not the day on screen, so a total is never filed under a day
+  that already ended; the day on screen refreshes on focus and when the app comes back, not on a
+  timer (`ponytail:` in the code). An incomplete total isn't stored, as it would read as a drop.
+  Zero is a real total (every wallet emptied) and updates a stored day down to zero; a day with
+  nothing saved and nothing held gets no column. Totals are kept in dollars and all of them are
+  kept (about 30 bytes a day). The chart shows the last 30 calendar days as columns made of
+  plain `View`s, scaled between the lowest and highest day shown rather than from zero (the total
+  moves well under 1% a day); a day the tab wasn't opened is a gap. Rejected: a curve, which
+  needs `react-native-svg` and a new APK.
+- **Writes are queued** in one module-level queue (`useSavings`), shared by every screen, and
+  each one is applied on top of what is stored at that moment, not of what the screen last
+  showed, so the day's total (written by the tab on its own) and an edit on the wallet screen
+  never overwrite each other. Every write is checked with `isSavings` first: nothing is stored
+  that the next read would refuse, since that would lock the savings. A stored value that doesn't
+  parse is an error, never empty savings, so a save can't overwrite it; the only way out is
+  **Importar**, which replaces whatever is there (`replace`) and stays enabled for that case.
+- **Wallet emoji**: each wallet may have an emoji (🪙 crypto, 🏦 bank, 💵 cash: it tells them
+  apart at a glance, and a fixed wallet type was left out until subtotals by type are wanted).
+  It is optional, chosen with the phone's emoji keyboard like a concept's in Fijos, and shown in
+  the wallet's circle in the list (the initial when there is none) and next to its title. Stored
+  as `emoji` only when there is one, no whitespace, at most eight code points (`cleanEmoji`,
+  `makeWallet`; `ponytail:` in the code: any text is accepted, as in Conceptos).
+- **Exportar / Importar** (`ahorros.txt`, tab-separated, same picker and share sheet as
+  Ingresos): a block of balances (`Cartera`, `Moneda`, `Símbolo`, `Cantidad`, `Emoji`; a wallet
+  without balances is a row with only its name and emoji, which repeats on each row of a wallet;
+  a file without the `Emoji` column, as written before it existed, still imports) and a block of
+  daily totals (`Día`, `USD`). Amounts are
+  plain decimals, every digit and never an exponent (`0.000000001`), so a small holding and the
+  edit field read back exactly. Importar is strict: digits with one decimal point or comma (no
+  hex, sign or exponent), amounts above zero up to `1e15`, days that exist (`2026-13-45` is
+  refused). The whole line decides what is a header, so a wallet may be called `Cartera` or
+  `Día`. Wallets that differ only in case or whitespace are one wallet, as in the app. A file
+  with nothing in it is refused (a header alone would wipe everything), and the confirm says what
+  the file would erase without bringing back (the stored daily totals or wallets). Importar
+  replaces everything stored, so importing twice changes nothing. Exportar stays enabled while
+  there are daily totals, even with no wallets.
+- T11 added no native module, so it ships over the air and `app.json`'s `version` stays 1.1.0.
+
 ### Row Level Security
 
 - `fixed_concepts`, `fixed_entries`, `reference_rates`: only the owner can select/insert/update/
@@ -228,7 +337,7 @@ list, so a save can't overwrite it.
 
 ## Screens
 
-Three tabs (`expo-router` tabs), plus sign-in and household setup outside the tabs.
+Four tabs (`expo-router` tabs), plus sign-in and household setup outside the tabs.
 
 1. **Sign in**: one "Continue with Google" button.
 2. **Household setup** (only while the user has no household): create one (shows the invite code
@@ -253,7 +362,15 @@ Three tabs (`expo-router` tabs), plus sign-in and household setup outside the ta
    one row per income (sorted by concept), dollar incomes showing the dollars under the converted
    amount; `Agregar ingreso`; the local-storage notice with `Importar` and `Exportar`; footer with
    the month total. Tapping a row edits or deletes it. See § Income.
-6. **Menu** (`⋮` in every tab, a bottom sheet): **Grupo familiar** (a screen with the household
+6. **Ahorros** (`Ahorros`): a card with the total of all wallets (and the other currency, the
+   pesos without a rate, the coins without a price and a line when the prices are old); the rate
+   card with the `ARS | USD` switch (dollars by default, once the rate request has settled); the last 30 days as columns; one row
+   per wallet with its total and share (or what couldn't be valued: `Sin convertir`, `Sin precio`);
+   `Agregar cartera`; the split by asset; the local-storage
+   notice with `Importar` and `Exportar`. Tapping a wallet opens **its screen**: one row per
+   balance (a coin also shows what it is worth in dollars), `Agregar saldo`, edit (name and emoji) and delete.
+   A new balance picks pesos, dollars or a coin searched by name. See § Savings.
+7. **Menu** (`⋮` in every tab, a bottom sheet): **Grupo familiar** (a screen with the household
    name, its active members and the invite code, shared through Android's share sheet),
    **Evolución de fijos** (kept out of the Fijos header, which had no room for a second action),
    **Mostrar dólares** (switch), **Tema**
@@ -276,9 +393,9 @@ applied at startup.
   `type` scale, and `useNavigationTheme()` for headers and tab bar. Every colour pair passes 4.5:1.
 - **Base components**: `src/components/ui.tsx` — `Screen`, `Card`, `Money`, `Row`, `Button`
   (`primary` | `secondary` | `text` | `danger`), `Input` (labelled), `MonthSelector`, `Sheet`
-  (bottom sheet with title and subtitle), `RateCard` and `TotalFooter` (Fijos and Ingresos), `IconButton` (48 dp glyph button with a label),
+  (bottom sheet with title and subtitle; it scrolls when taller than the room above the keyboard), `RateCard` (Fijos, Ingresos, Ahorros) and `TotalFooter` (Fijos and Ingresos), `Segmented` (one choice out of a few: the menu's Tema, a balance's kind of asset), `IconButton` (48 dp glyph button with a label),
   `DaySelector` (the `Fecha` field: opens Android's calendar dialog,
-  `@react-native-community/datetimepicker`, never past today). `Row` takes an optional `badge` (`Fijo`). Screens compose these; they do not style raw
+  `@react-native-community/datetimepicker`, never past today). `Row` takes an optional `badge` (`Fijo`) and `image` (a coin's logo, over `icon`). `AmountsToggle` is the eye of Ahorros' headers, and `SubScreenHeader` takes an optional `right`. Screens compose these; they do not style raw
   primitives.
 - **Money formatting**: `src/lib/money.ts` — `formatArs` (`$ 1.495.000`) and `formatUsd`
   (`≈ US$ 1.031,03`, always with `≈` since amounts are stored in pesos; `null` without a rate).
@@ -314,7 +431,7 @@ selector shows `Noviembre 2026` (capitalized, as a title).
 
 **Tabs and menu**
 
-- Tabs: `Fijos`, `Compartidos`, `Ingresos`
+- Tabs: `Fijos`, `Compartidos`, `Ingresos`, `Ahorros`
 - Menu (`⋮`, accessibility label `Menú`): sheet title `Evenly` · `Grupo familiar` · `Evolución de fijos` · switch `Mostrar dólares` · `Tema` with
   `Sistema`, `Claro`, `Oscuro` · button `Cerrar sesión` · `Versión {version}` (plus ` · {update id, 8 chars}` when running an OTA update); error
   `No se pudo cerrar sesión`
@@ -375,6 +492,63 @@ meses. Reemplaza los de esos meses. Quedan solo en este teléfono.` · `Importar
 separadas por tabulaciones: usá uno exportado desde Evenly o la planilla descargada como .tsv.`
 - Exportar opens the share sheet titled `Exportar ingresos` with `ingresos.txt`; error
   `No se pudo exportar`
+
+**Ahorros**
+
+- Header: the eye, accessibility label `Ocultar montos` / `Mostrar montos`; hidden amounts read `••••`
+- Total card: `Total` · `{US$ total}` (or `{$ total}` in ARS view) · the other currency under
+  it (only with a rate) · `+ {$ pesos} sin convertir` · `Sin precio: {symbols}` · when the prices
+  couldn't be fetched, `No se pudieron actualizar los precios: son de {hoy | ayer | date},
+{hh:mm}.` (24-hour) or `No se pudieron obtener los precios.`
+- Rate card: `Dólar de referencia` · `{$ rate}`, or `Cargalo en Fijos para convertir los pesos.`
+  (with Mostrar dólares off: `Activá Mostrar dólares en el menú y cargalo en Fijos para convertir
+los pesos.`) · switch `ARS` · `USD`
+- Chart: `Últimos 30 días` · `{lowest} a {highest}` (accessibility label `Últimos 30 días: de
+{lowest} a {highest}`)
+- `Carteras` · row `{name}` · `{n} %` (`< 1 %` under half a percent) · `{value}`; what couldn't be
+  valued reads `+ {$ pesos} sin convertir` / `Sin precio: {symbols}` as the detail and, when
+  nothing in the wallet can be valued, `Sin convertir` / `Sin precio` as the value · button
+  `Agregar cartera`
+- Dollar values under one show cents (`≈ US$ 0,40`)
+- `Por moneda` · row `{symbol}` · `{amount symbol} · {n} %` · `{value}`, or `Sin convertir` /
+  `Sin precio` (and no percentage)
+- Notice: `Se guarda solo en este teléfono. No se sube a la nube ni lo ve tu grupo familiar. Usá
+Exportar antes de cambiar de celular.` · buttons `Importar`, `Exportar`
+- Wallet sheet: `Nueva cartera` · fields `Emoji` and `Nombre` (placeholder `Colchón`) · button
+  `Guardar` · error `Ya hay una cartera con ese nombre.` · each row's circle shows the emoji, or
+  the initial without one
+- Importar confirms `Importar` · `Se importan {n} carteras y {d} días. Reemplaza todo lo guardado
+en Ahorros.{ No trae totales diarios: se pierden los guardados.}{ No trae carteras: se pierden las
+guardadas.} Queda solo en este teléfono.` (`1 cartera`, `1 día` in the singular) · `Importar`,
+  `Cancelar`; errors `No se pudo importar` · `El archivo no tiene ahorros.` or `Línea {n}: {reason}`
+  with reason `no es un archivo exportado desde Ahorros.`, `"{x}" no es un día.`, `"{x}" no es un
+total.`, `falta la cartera.`, `falta la moneda.`, `"{x}" no es una cantidad.` or `{SYMBOL} está dos
+veces en {wallet}.`
+- Stored savings that can't be read or written: `Error` · `Los ahorros guardados no se pueden
+leer. Podés reemplazarlos con Importar.` / `No se pudo guardar: los datos no son válidos.`
+- Exportar opens the share sheet titled `Exportar ahorros` with `ahorros.txt`; error
+  `No se pudo exportar`
+
+**Cartera**
+
+- Title `{emoji} {wallet name}` (no emoji, no space) · back accessibility label `Volver`
+- Row: `{symbol}` · `{amount symbol}`; a coin with a stored price adds `≈ {US$ value}` (cents
+  included)
+- Empty: `Todavía no hay saldos.` · a wallet that no longer exists (deleted or renamed elsewhere):
+  `Esta cartera ya no existe.`
+- Buttons `Agregar saldo`, `Editar`, `Eliminar cartera` · confirm `¿Eliminar {name}?` · `Se
+borran sus saldos. Los totales diarios guardados se conservan.` · `Eliminar`, `Cancelar`
+- Balance sheet: `Nuevo saldo` (or `{symbol}` when editing) · `{wallet name}` · choice `Pesos`,
+  `Dólares`, `Cripto` · for a coin, field `Buscar moneda` (placeholder `Nombre o símbolo`), button
+  `Buscar`, the quick picks `USDT`, `USDC`, `BTC`, `ETH`, `BNB`, `NEXO`, `ADA`, `XAUT` as buttons (narrowed
+  by what is typed), results `{name}` · `{SYMBOL}`, the chosen one as `{name} ({SYMBOL})`, `No se encontró
+ninguna moneda.`, error `No se pudo buscar` · `No se pudo conectar con CoinGecko.` / `CoinGecko
+tardó demasiado en responder.` / `CoinGecko respondió {status}.` / `CoinGecko respondió algo
+inesperado.` · field `Cantidad` (placeholder `0,5`) with
+  the amount as understood under it (`{amount symbol}`) · buttons `Eliminar`, `Guardar` · confirm
+  `¿Eliminar este saldo?` · `Eliminar`, `Cancelar`
+- Edit sheet: `Editar cartera` · fields `Emoji` and `Nombre` · button `Guardar` · error `Ya hay una
+cartera con ese nombre.`
 
 **Compartidos**
 
@@ -478,4 +652,5 @@ saldar una parte y el resto queda pendiente.` · field `Fecha` (`Hoy`)
   bumping it changes `runtimeVersion` and the installed APKs stop receiving updates. So the menu's
   `Versión 1.0.0 · {update id}` kept `1.0.0` while JS-only features shipped over the air. T10
   added native modules (`expo-file-system`, `expo-sharing`), so `version` became `1.1.0`: a new
-  APK for both phones, and updates published from then on reach only 1.1.0 APKs.
+  APK for both phones, and updates published from then on reach only 1.1.0 APKs. T11 (`v1.2.0`)
+  is JS-only again, so it reaches those APKs as an update and the menu keeps saying `1.1.0`.

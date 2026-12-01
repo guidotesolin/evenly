@@ -3,6 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { loadHideAmounts } from '@/lib/hide-amounts';
 import { loadShowUsd } from '@/lib/show-usd';
 import { applyTheme, loadTheme, useNavigationTheme } from '@/theme';
 
@@ -16,6 +17,9 @@ loadTheme()
 
 // Same as the theme; a failed read keeps the default (dollars shown).
 loadShowUsd().catch(() => undefined);
+
+// Same: a failed read keeps the amounts shown.
+loadHideAmounts().catch(() => undefined);
 
 function RootStack() {
   const { session, householdId } = useAuth();
@@ -48,6 +52,7 @@ function RootStack() {
           <Stack.Screen name="members" />
           <Stack.Screen name="history" />
           <Stack.Screen name="expense" />
+          <Stack.Screen name="wallet" />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>

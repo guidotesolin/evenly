@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
-import { Button, IconButton, Input, Row, Screen, Sheet, SubScreenHeader } from '@/components/ui';
+import {
+  Button,
+  emojiField,
+  IconButton,
+  Input,
+  Row,
+  Screen,
+  Sheet,
+  SubScreenHeader,
+} from '@/components/ui';
 import { supabase } from '@/lib/supabase';
 import { radius, space, touch, type, useColors } from '@/theme';
 
@@ -17,16 +26,6 @@ type Concept = {
 // ponytail: the emoji field takes any text and stores it trimmed; no single-grapheme check.
 // Add one (Intl.Segmenter) if letters typed there ever become a problem.
 const emojiOrNull = (text: string) => text.trim() || null;
-
-// A 22 pt emoji overflows the body line height and Android grows the field past its neighbours:
-// pin it to the inputs' height.
-const emojiField = {
-  height: touch,
-  paddingHorizontal: 0,
-  paddingVertical: 0,
-  textAlign: 'center',
-  fontSize: 22,
-} as const;
 
 async function fetchConcepts(): Promise<Concept[]> {
   const { data, error } = await supabase

@@ -3,24 +3,15 @@ import { router, Tabs } from 'expo-router';
 import * as Updates from 'expo-updates';
 import { useRef, useState } from 'react';
 import { Alert, Pressable, Switch, Text, View } from 'react-native';
-import { Button, IconButton, Row, Sheet } from '@/components/ui';
+import { AmountsToggle, Button, IconButton, Row, Segmented, Sheet } from '@/components/ui';
 import { signOut } from '@/lib/auth';
 import { setShowUsd, useShowUsd } from '@/lib/show-usd';
-import {
-  loadTheme,
-  radius,
-  saveTheme,
-  space,
-  touch,
-  type,
-  useColors,
-  type ThemeChoice,
-} from '@/theme';
+import { loadTheme, radius, saveTheme, space, type, useColors, type ThemeChoice } from '@/theme';
 
-const themes: { choice: ThemeChoice; label: string }[] = [
-  { choice: 'system', label: 'Sistema' },
-  { choice: 'light', label: 'Claro' },
-  { choice: 'dark', label: 'Oscuro' },
+const themes: { value: ThemeChoice; label: string }[] = [
+  { value: 'system', label: 'Sistema' },
+  { value: 'light', label: 'Claro' },
+  { value: 'dark', label: 'Oscuro' },
 ];
 
 function HeaderMenu() {
@@ -89,40 +80,7 @@ function HeaderMenu() {
 
         <View style={{ gap: space.sm }}>
           <Text style={[type.caption, { color: c.muted }]}>Tema</Text>
-          <View
-            accessibilityRole="radiogroup"
-            style={{
-              flexDirection: 'row',
-              padding: space.xs,
-              borderRadius: radius.pill,
-              backgroundColor: c.surface2,
-            }}
-          >
-            {themes.map(({ choice, label }) => {
-              const selected = theme === choice;
-
-              return (
-                <Pressable
-                  key={choice}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected }}
-                  onPress={() => pickTheme(choice)}
-                  style={{
-                    flex: 1,
-                    minHeight: touch - space.sm,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    borderRadius: radius.pill,
-                    backgroundColor: selected ? c.accent : 'transparent',
-                  }}
-                >
-                  <Text style={[type.label, { color: selected ? c.onAccent : c.text }]}>
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          <Segmented options={themes} value={theme} onChange={pickTheme} />
         </View>
 
         <Button
@@ -162,14 +120,20 @@ export default function TabsLayout() {
         sceneStyle: { backgroundColor: c.bg },
         tabBarActiveTintColor: c.accent,
         tabBarInactiveTintColor: c.muted,
-        tabBarLabelStyle: type.label,
+        // 12 sp: with four tabs `Compartidos` doesn't fit in 14.
+        tabBarLabelStyle: type.caption,
         // ponytail: label-only tabs; the design draws icons. Add them with @expo/vector-icons
         // (or native tabs' `md` icons) when the extra dependency is worth it.
         tabBarIconStyle: { display: 'none' },
         // The default tab button's ripple is borderless, so without icons it spreads as a circle
-        // far past the small label. This one fills the tab and stays inside it.
-        tabBarButton: ({ ref: _ref, ...props }) => (
-          <Pressable {...props} android_ripple={{ color: c.line, foreground: true }} />
+        // far past the small label. This one fills the tab and stays inside it. The navigator
+        // pins the label to the top of the tab; centred, it sits in the middle of that ripple.
+        tabBarButton: ({ ref: _ref, style, ...props }) => (
+          <Pressable
+            {...props}
+            style={[style, { justifyContent: 'center' }]}
+            android_ripple={{ color: c.line, foreground: true }}
+          />
         ),
       }}
     >
@@ -187,6 +151,18 @@ export default function TabsLayout() {
       />
       <Tabs.Screen name="shared" options={{ title: 'Compartidos' }} />
       <Tabs.Screen name="income" options={{ title: 'Ingresos' }} />
+      <Tabs.Screen
+        name="savings"
+        options={{
+          title: 'Ahorros',
+          headerRight: () => (
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <AmountsToggle />
+              <HeaderMenu />
+            </View>
+          ),
+        }}
+      />
     </Tabs>
   );
 }

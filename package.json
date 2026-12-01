@@ -1,6 +1,6 @@
 {
   "name": "evenly",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@react-native-community/datetimepicker": "9.2.1",
@@ -52,7 +52,8 @@
     "shared:smoke": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/shared-smoke.ts",
     "import": "node --env-file=.env --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/excel-import.ts",
     "import:smoke": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/import-smoke.ts",
-    "income:smoke": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/income-smoke.ts"
+    "income:smoke": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/income-smoke.ts",
+    "savings:smoke": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tools/savings-smoke.ts"
   },
   "private": true
 }
