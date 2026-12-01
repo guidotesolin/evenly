@@ -1,17 +1,19 @@
 # Evenly
 
 Household expenses for two (or more): each person's monthly fixed costs with a reference dollar,
-plus a Tricount-style shared list that splits evenly and settles up. Android app built with
-React Native + Expo on Supabase. UI in Spanish.
+plus a Tricount-style shared list that splits evenly and settles up, and private income and
+savings tracking that never leaves the phone. Android app built with React Native + Expo on
+Supabase. UI in Spanish.
 
 It replaces a personal Google Sheets budget and Tricount for a two-person household, and has been
 in daily use on two phones since November 2026.
 
 <p>
-  <img src="docs/screenshots/sign-in.png" width="200" alt="Sign-in screen">
-  <img src="docs/screenshots/fixed.png" width="200" alt="Fixed costs for the month, with shared ones split and a USD estimate">
-  <img src="docs/screenshots/shared.png" width="200" alt="Shared expenses with the running balance and Settle up">
-  <img src="docs/screenshots/income.png" width="200" alt="Monthly income in pesos and dollars, stored only on the phone">
+  <img src="docs/screenshots/sign-in.png" width="160" alt="Sign-in screen">
+  <img src="docs/screenshots/fixed.png" width="160" alt="Fixed costs for the month, with shared ones split and a USD estimate">
+  <img src="docs/screenshots/shared.png" width="160" alt="Shared expenses with the running balance and Settle up">
+  <img src="docs/screenshots/income.png" width="160" alt="Monthly income in pesos and dollars, stored only on the phone">
+  <img src="docs/screenshots/savings.png" width="160" alt="Savings: wallets of pesos, dollars and crypto added into one total with a daily chart, stored only on the phone">
 </p>
 
 ## What it does
@@ -29,6 +31,12 @@ in daily use on two phones since November 2026.
   member's fixed costs with their share.
 - **Income (`Ingresos`)**: each person's monthly income in pesos or dollars. It never leaves the
   phone (encrypted local storage) and can be exported and imported as a file.
+- **Savings (`Ahorros`)**: each person's wallets (an exchange, a bank, cash…) holding pesos,
+  dollars and crypto, added into one total with a 30-day chart, a split by wallet and by coin, and
+  an `ARS | USD` switch. Coin prices come from CoinGecko's public API (the last ones are kept for
+  when there is no connection) and pesos convert at the month's reference dollar. Like income, it
+  never leaves the phone and can be exported and imported; an eye in the header hides every
+  amount.
 - **Household**: sign in with Google, create a household and invite others with a code. Light
   and dark theme.
 
@@ -44,6 +52,10 @@ in daily use on two phones since November 2026.
   for display, so rounding errors never accumulate.
 - **Native Google Sign-In** handing the ID token to Supabase; session in Android keystore-backed
   secure storage.
+- Local-first savings: wallets live in encrypted device storage; coin prices come from a keyless
+  public API, throttled to one request a minute, with the last known price kept for offline use;
+  and every write is validated first, so a bad value can never leave the data unreadable. Covered
+  by a runnable smoke check (`tools/savings-smoke.ts`).
 - Idempotent import of the original spreadsheet's history (`tools/excel-import.ts`, validated
   with Zod).
 - CI on GitHub Actions: ESLint, Oxlint, Prettier and `tsc`, plus an RLS check run against a local
