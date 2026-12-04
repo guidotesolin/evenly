@@ -42,6 +42,7 @@
   "scripts": {
     "start": "APP_VARIANT=development expo start --dev-client",
     "android": "APP_VARIANT=development expo run:android",
+    "update": "npx eas-cli@latest update --branch preview --environment preview",
     "lint": "eslint . && oxlint",
     "typecheck": "tsc --noEmit",
     "format:check": "prettier --check .",

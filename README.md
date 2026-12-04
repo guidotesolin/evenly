@@ -278,12 +278,13 @@ from the browser once).
 ### Publishing an update
 
 ```bash
-npx eas-cli@latest update --branch preview --environment preview --message "what changed"
+npm run update -- --message "what changed"
 ```
 
 The phones download it in the background and apply it **the next time the app is opened after
-closing it fully**. With SDK 55+ the update takes its variables only from the EAS environment,
-never from `.env`.
+closing it fully**. The script pins `--environment preview`: without it EAS asks for one, and an
+environment without the variables (`production`) falls back to `.env`, shipping an update that
+points at the local Supabase.
 
 ### When a new APK is needed
 

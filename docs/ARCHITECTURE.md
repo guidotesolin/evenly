@@ -634,8 +634,9 @@ saldar una parte y el resto queda pendiente.` · field `Fecha` (`Hoy`)
 
 - `eas build --profile preview --platform android` produces an APK; both phones install it from
   the build link.
-- EAS Update on the `preview` channel: `eas update --branch preview` ships JS-only changes; a new
-  APK is needed only for native changes (new native library, permissions, app config).
+- EAS Update on the `preview` channel: `npm run update` ships JS-only changes (it pins the
+  `preview` branch and EAS environment); a new APK is needed only for native changes (new native
+  library, permissions, app config).
 - `runtimeVersion` uses the `appVersion` policy: bumping `version` in `app.json` is what marks a
   native change, so an update never lands on an APK with different native code. Rejected:
   `fingerprint`, automatic but opaque when a hash differs between this machine and EAS.
