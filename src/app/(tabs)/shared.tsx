@@ -29,6 +29,7 @@ type Movement = {
   amount: number;
   occurred_on: string;
   fixed_entry_id: string | null;
+  settled: boolean;
 };
 
 /** `key` is the month the movements belong to (`monthKey`); the balance is all-time. */
@@ -45,7 +46,7 @@ async function fetchScreen(householdId: string, me: string, month: Date): Promis
   const [movements, balances, members] = await Promise.all([
     supabase
       .from('shared_movements')
-      .select('id, kind, paid_by, description, amount, occurred_on, fixed_entry_id')
+      .select('id, kind, paid_by, description, amount, occurred_on, fixed_entry_id, settled')
       .eq('household_id', householdId)
       .gte('occurred_on', key)
       .lt('occurred_on', monthKey(new Date(month.getFullYear(), month.getMonth() + 1, 1)))
@@ -139,7 +140,9 @@ export default function Shared() {
       return mine ? 'Transferiste vos' : `Te transfirió ${nameOf(movement.paid_by)}`;
     }
 
-    return mine ? 'Pagaste vos' : `Pagó ${nameOf(movement.paid_by)}`;
+    const payer = mine ? 'Pagaste vos' : `Pagó ${nameOf(movement.paid_by)}`;
+
+    return movement.settled ? `${payer} · Saldado` : payer;
   }
 
   function open(movement: Movement) {
@@ -274,7 +277,10 @@ export default function Shared() {
                           amount={movement.amount}
                           style={{
                             fontWeight: '500',
-                            color: movement.kind === 'reimbursement' ? c.muted : c.text,
+                            color:
+                              movement.kind === 'reimbursement' || movement.settled
+                                ? c.muted
+                                : c.text,
                           }}
                         />
                       }

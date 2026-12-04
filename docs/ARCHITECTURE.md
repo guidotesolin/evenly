@@ -154,6 +154,11 @@ right away is a reimbursement for half the rent; settling at the end of the mont
 reimbursement for whatever is left. There is no month closing: the balance is a running total.
 With more than two members, "settle" picks the counterpart explicitly.
 
+A single expense can also be settled on its own (`settled = true`, through the
+`set_expense_settled` RPC, so derived rent works too): it stays in the list and the month's
+totals but drops out of `household_balances`. It's a flag rather than a reimbursement so it
+follows the expense if its amount changes, and can be undone.
+
 ### Shared fixed costs
 
 A fixed concept with `is_shared = true` is a cost one member pays for the household (one member pays
@@ -557,7 +562,8 @@ cartera con ese nombre.`
   `Saldar`
 - Day headers: `Hoy`, `Ayer`, then the date (`lunes 2 de noviembre`)
 - Row details: `Pagaste vos`, `Pagó {name}`, `Transferiste vos`, `Te transfirió {name}`; derived
-  rows carry the chip `Fijo`; a settle row's description is `Reembolso`
+  rows carry the chip `Fijo`; a settle row's description is `Reembolso`; a settled expense's
+  detail ends in `· Saldado`
 - Floating button: `Agregar gasto`
 - Tapping a reimbursement: `¿Eliminar este reembolso?` · `Eliminar`, `Cancelar`
 
@@ -589,6 +595,8 @@ elegí otra.` (Guardar stays disabled)
 existe.`
 - Hint: `Se divide en partes iguales: {$ share} cada uno.`
 - Buttons `Guardar`, `Eliminar gasto` · confirm `¿Eliminar este gasto?` · `Eliminar`, `Cancelar`
+- `Saldar gasto` / `Marcar como pendiente` (derived movements too) · hint when settled `Saldado:
+no cuenta para el saldo.`
 
 **Settle sheet**
 

@@ -139,14 +139,14 @@ isOneToOne: false
                   ]
                 },"shared_movements": {
                   Row: {
-                    "amount": number,"created_at": string,"description": string,"fixed_entry_id": string | null,"household_id": string,"id": string,"kind": string,"occurred_on": string,"paid_by": string,"paid_to": string | null,"concept_emoji": string | null,"my_share": number | null
+                    "amount": number,"created_at": string,"description": string,"fixed_entry_id": string | null,"household_id": string,"id": string,"kind": string,"occurred_on": string,"paid_by": string,"paid_to": string | null,"settled": boolean,"concept_emoji": string | null,"my_share": number | null
                   }
                   ComputedFields: "concept_emoji" | "my_share"
                   Insert: {
-                    "amount": number,"created_at"?: string,"description": string,"fixed_entry_id"?: string | null,"household_id": string,"id"?: string,"kind": string,"occurred_on"?: string,"paid_by": string,"paid_to"?: string | null
+                    "amount": number,"created_at"?: string,"description": string,"fixed_entry_id"?: string | null,"household_id": string,"id"?: string,"kind": string,"occurred_on"?: string,"paid_by": string,"paid_to"?: string | null,"settled"?: boolean
                   }
                   Update: {
-                    "amount"?: number,"created_at"?: string,"description"?: string,"fixed_entry_id"?: string | null,"household_id"?: string,"id"?: string,"kind"?: string,"occurred_on"?: string,"paid_by"?: string,"paid_to"?: string | null
+                    "amount"?: number,"created_at"?: string,"description"?: string,"fixed_entry_id"?: string | null,"household_id"?: string,"id"?: string,"kind"?: string,"occurred_on"?: string,"paid_by"?: string,"paid_to"?: string | null,"settled"?: boolean
                   }
                   Relationships: [
                     {
@@ -245,6 +245,11 @@ isOneToOne: false
 "pending_shared_concepts":
 { Args: { "target_month": string }; Returns: {
               "concept_id": string,"emoji": string,"name": string,"owner_id": string
+            }[]
+                           },
+"set_expense_settled":
+{ Args: { "target_movement": string,"value": boolean }; Returns: {
+              "id": string
             }[]
                            }
           }

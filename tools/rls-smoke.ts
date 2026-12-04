@@ -347,3 +347,34 @@ const leaked = await stranger.client.rpc('concept_emoji', {
 assert.ok(leaked.error !== null || leaked.data === null, 'emoji leaked outside the household');
 
 console.log('ok 9 shared concept emoji reaches members only');
+
+// (10) A settled expense drops out of the balance, even a derived one; unsettling restores it;
+// nobody outside the household can settle.
+const rentId = withEmoji.data.id;
+
+async function settle(client: Client, value: boolean): Promise<number> {
+  const { data, error } = await client.rpc('set_expense_settled', {
+    target_movement: rentId,
+    value,
+  });
+
+  if (error) throw error;
+
+  return data.length;
+}
+
+const unsettled = await balances(a.client, householdId);
+
+assert.equal(await settle(stranger.client, true), 0, 'a stranger settled an expense');
+
+assert.equal(await settle(b.client, true), 1);
+
+const settledBalances = await balances(a.client, householdId);
+
+assert.ok((settledBalances[a.id] ?? 0) < (unsettled[a.id] ?? 0), 'settled rent still owed');
+
+assert.equal(await settle(a.client, false), 1);
+
+assert.deepEqual(await balances(a.client, householdId), unsettled);
+
+console.log('ok 10 settled expenses leave the balance');

@@ -27,6 +27,7 @@ export default function Expense() {
   const [day, setDay] = useState(() => dayKey(new Date()));
   const [paidBy, setPaidBy] = useState(me);
   const [derived, setDerived] = useState(false);
+  const [settled, setSettled] = useState(false);
   // Editing: fields stay locked until the stored values arrive, so a late load can't overwrite
   // what was typed and "Eliminar gasto" can't run before we know the movement is derived.
   const [loaded, setLoaded] = useState(!id);
@@ -48,7 +49,7 @@ export default function Expense() {
 
     supabase
       .from('shared_movements')
-      .select('description, amount, occurred_on, paid_by, fixed_entry_id')
+      .select('description, amount, occurred_on, paid_by, fixed_entry_id, settled')
       .eq('id', id)
       .single()
       .then(({ data, error }) => {
@@ -63,6 +64,7 @@ export default function Expense() {
         setDay(data.occurred_on);
         setPaidBy(data.paid_by);
         setDerived(data.fixed_entry_id !== null);
+        setSettled(data.settled);
         setLoaded(true);
       });
   }, [household, id]);
@@ -241,7 +243,24 @@ export default function Expense() {
             </Text>
           ) : null}
 
+          {settled && (
+            <Text style={[type.label, { color: c.muted, fontWeight: '400' }]}>
+              Saldado: no cuenta para el saldo.
+            </Text>
+          )}
+
           <View style={{ flex: 1 }} />
+          {/* Derived ones too: settling the rent right away is the main case. */}
+          {id && loaded && (
+            <Button
+              title={settled ? 'Marcar como pendiente' : 'Saldar gasto'}
+              variant="secondary"
+              disabled={busy}
+              onPress={() =>
+                write(supabase.rpc('set_expense_settled', { target_movement: id, value: !settled }))
+              }
+            />
+          )}
           {editable && (
             <>
               {id && (
